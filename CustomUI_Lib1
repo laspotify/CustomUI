@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 🎨 V1 UI ARCHITECTURE LIBRARY
--- Features: CanvasGroup Opacity, Normalized Scaling, WindUI Notifications, 
---           Dropdown Engine, Top-Right Settings Routing, Dynamic Tabs.
+-- Features: CanvasGroup Opacity, Normalized Scaling, Sliding Notifications, 
+--           Redesigned Dropdowns, Safe-Exit Confirm, Persistent Tab Nav.
 -- =====================================================================
 
 local V1Library = {}
@@ -20,7 +20,7 @@ function V1Library:CreateWindow(Config)
         FontOffset = Config.FontOffset or 0,
         NotificationsEnabled = true,
         Accent = Config.Accent or Color3.fromRGB(80, 200, 250),
-        FloatingGroups = {} -- Holds CanvasGroups for global opacity
+        FloatingGroups = {} 
     }
 
     local RegisteredTexts = {}
@@ -47,8 +47,8 @@ function V1Library:CreateWindow(Config)
     end
     
     function Window:SetScale(val) 
-        Window.Scale = val
-        UIScaler.Scale = val 
+        Window.Scale = math.clamp(val, 0.5, 3.0)
+        UIScaler.Scale = Window.Scale 
     end
     
     function Window:SetFontOffset(val)
@@ -62,7 +62,7 @@ function V1Library:CreateWindow(Config)
     end
 
     -- ==========================================
-    -- TOOLTIP ENGINE (Floating)
+    -- TOOLTIP ENGINE
     -- ==========================================
     local TooltipGui = Instance.new("CanvasGroup", ScreenGui)
     TooltipGui.Size = UDim2.new(0, 180, 0, 0)
@@ -75,17 +75,13 @@ function V1Library:CreateWindow(Config)
     table.insert(Window.FloatingGroups, TooltipGui)
 
     local TooltipText = RegText(Instance.new("TextLabel", TooltipGui), 11)
-    TooltipText.Size = UDim2.new(1, -10, 0, 0)
-    TooltipText.Position = UDim2.new(0, 5, 0, 5)
-    TooltipText.AutomaticSize = Enum.AutomaticSize.Y
-    TooltipText.BackgroundTransparency = 1
-    TooltipText.TextColor3 = Color3.fromRGB(255, 255, 255)
-    TooltipText.Font = Enum.Font.Gotham
-    TooltipText.TextWrapped = true
-    TooltipText.TextXAlignment = Enum.TextXAlignment.Left
+    TooltipText.Size = UDim2.new(1, -10, 0, 0); TooltipText.Position = UDim2.new(0, 5, 0, 5)
+    TooltipText.AutomaticSize = Enum.AutomaticSize.Y; TooltipText.BackgroundTransparency = 1
+    TooltipText.TextColor3 = Color3.fromRGB(255, 255, 255); TooltipText.Font = Enum.Font.Gotham; TooltipText.TextWrapped = true; TooltipText.TextXAlignment = Enum.TextXAlignment.Left
     Instance.new("UIPadding", TooltipGui).PaddingBottom = UDim.new(0, 5)
 
     local function BindTooltip(button, labelNode, text)
+        if not text or text == "" then return end
         button.MouseEnter:Connect(function()
             TooltipText.Text = text
             local realY = (button.AbsolutePosition.Y / UIScaler.Scale) + (button.AbsoluteSize.Y / UIScaler.Scale) + 2
@@ -97,63 +93,39 @@ function V1Library:CreateWindow(Config)
     end
 
     -- ==========================================
-    -- NOTIFICATION ENGINE (Sliding Wrapper System)
+    -- NOTIFICATION ENGINE (Sliding Wrapper)
     -- ==========================================
     local NotifContainer = Instance.new("CanvasGroup", ScreenGui)
-    NotifContainer.Size = UDim2.new(0, 250, 1, -40)
-    NotifContainer.Position = UDim2.new(1, -20, 0, 20)
-    NotifContainer.AnchorPoint = Vector2.new(1, 0)
-    NotifContainer.BackgroundTransparency = 1
+    NotifContainer.Size = UDim2.new(0, 250, 1, -40); NotifContainer.Position = UDim2.new(1, -20, 0, 20); NotifContainer.AnchorPoint = Vector2.new(1, 0)
+    NotifContainer.BackgroundTransparency = 1; NotifContainer.ZIndex = 50
     table.insert(Window.FloatingGroups, NotifContainer)
     
     local NotifLayout = Instance.new("UIListLayout", NotifContainer)
-    NotifLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-    NotifLayout.Padding = UDim.new(0, 10)
+    NotifLayout.SortOrder = Enum.SortOrder.LayoutOrder; NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom; NotifLayout.Padding = UDim.new(0, 10)
 
     function Window:Notify(notifyConfig)
         if not Window.NotificationsEnabled then return end
 
         local Wrapper = Instance.new("Frame", NotifContainer)
-        Wrapper.Size = UDim2.new(1, 0, 0, 60)
-        Wrapper.BackgroundTransparency = 1
-        Wrapper.ClipsDescendants = true
+        Wrapper.Size = UDim2.new(1, 0, 0, 60); Wrapper.BackgroundTransparency = 1; Wrapper.ClipsDescendants = true
         
         local VisualCard = Instance.new("Frame", Wrapper)
-        VisualCard.Size = UDim2.new(1, 0, 1, 0)
-        VisualCard.Position = UDim2.new(1.2, 0, 0, 0) -- Starts off-screen to the right
+        VisualCard.Size = UDim2.new(1, 0, 1, 0); VisualCard.Position = UDim2.new(1.2, 0, 0, 0) 
         VisualCard.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
         Instance.new("UICorner", VisualCard).CornerRadius = UDim.new(0, 6)
         
         local AccentBar = Instance.new("Frame", VisualCard)
-        AccentBar.Size = UDim2.new(0, 4, 1, 0)
-        AccentBar.BackgroundColor3 = Window.Accent
-        AccentBar.BorderSizePixel = 0
+        AccentBar.Size = UDim2.new(0, 4, 1, 0); AccentBar.BackgroundColor3 = Window.Accent; AccentBar.BorderSizePixel = 0
 
         local NTitle = RegText(Instance.new("TextLabel", VisualCard), 12)
-        NTitle.Size = UDim2.new(1, -20, 0, 20)
-        NTitle.Position = UDim2.new(0, 15, 0, 5)
-        NTitle.BackgroundTransparency = 1
-        NTitle.Text = notifyConfig.Title or "Notification"
-        NTitle.TextColor3 = Window.Accent
-        NTitle.Font = Enum.Font.GothamBold
-        NTitle.TextXAlignment = Enum.TextXAlignment.Left
+        NTitle.Size = UDim2.new(1, -20, 0, 20); NTitle.Position = UDim2.new(0, 15, 0, 5); NTitle.BackgroundTransparency = 1
+        NTitle.Text = notifyConfig.Title or "Notification"; NTitle.TextColor3 = Window.Accent; NTitle.Font = Enum.Font.GothamBold; NTitle.TextXAlignment = Enum.TextXAlignment.Left
 
         local NText = RegText(Instance.new("TextLabel", VisualCard), 11)
-        NText.Size = UDim2.new(1, -20, 1, -25)
-        NText.Position = UDim2.new(0, 15, 0, 25)
-        NText.BackgroundTransparency = 1
-        NText.Text = notifyConfig.Content or ""
-        NText.TextColor3 = Color3.fromRGB(200, 200, 200)
-        NText.Font = Enum.Font.Gotham
-        NText.TextWrapped = true
-        NText.TextXAlignment = Enum.TextXAlignment.Left
-        NText.TextYAlignment = Enum.TextYAlignment.Top
+        NText.Size = UDim2.new(1, -20, 1, -25); NText.Position = UDim2.new(0, 15, 0, 25); NText.BackgroundTransparency = 1
+        NText.Text = notifyConfig.Content or ""; NText.TextColor3 = Color3.fromRGB(200, 200, 200); NText.Font = Enum.Font.Gotham; NText.TextWrapped = true; NText.TextXAlignment = Enum.TextXAlignment.Left; NText.TextYAlignment = Enum.TextYAlignment.Top
 
-        -- Slide-In Tween
         TweenService:Create(VisualCard, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
-        
-        -- Slide-Out & Destroy
         task.delay(notifyConfig.Duration or 3, function()
             local fadeOut = TweenService:Create(VisualCard, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(1.2, 0, 0, 0)})
             fadeOut:Play()
@@ -162,7 +134,7 @@ function V1Library:CreateWindow(Config)
     end
 
     -- ==========================================
-    -- MAIN WINDOW ARCHITECTURE (CanvasGroup)
+    -- MAIN WINDOW ARCHITECTURE 
     -- ==========================================
     local MainFrame = Instance.new("CanvasGroup", ScreenGui)
     MainFrame.Size = UDim2.new(0, 240, 0, 330)
@@ -173,12 +145,19 @@ function V1Library:CreateWindow(Config)
     Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 6)
     Window.MainFrame = MainFrame 
 
+    local minimized = false
+    local function MaximizeWindow()
+        if minimized then
+            minimized = false
+            MainFrame:TweenSize(UDim2.new(0, 240, 0, 330), "Out", "Quad", 0.25, true)
+            task.wait(0.25)
+        end
+    end
+
     -- Title Bar & Normalized Dragging
     local dragging, dragInput, dragStart, startPos
     local TitleBar = Instance.new("Frame", MainFrame)
-    TitleBar.Size = UDim2.new(1, 0, 0, 30)
-    TitleBar.BackgroundTransparency = 1
-    TitleBar.Active = true
+    TitleBar.Size = UDim2.new(1, 0, 0, 30); TitleBar.BackgroundTransparency = 1; TitleBar.Active = true
     TitleBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true; dragStart = input.Position; startPos = MainFrame.Position
@@ -194,106 +173,102 @@ function V1Library:CreateWindow(Config)
     end)
 
     local TitleLabel = RegText(Instance.new("TextLabel", TitleBar), 13)
-    TitleLabel.Size = UDim2.new(1, -90, 1, 0)
-    TitleLabel.Position = UDim2.new(0, 10, 0, 0)
-    TitleLabel.BackgroundTransparency = 1
-    TitleLabel.Text = Config.Name or "V1 Library"
-    TitleLabel.TextColor3 = Window.Accent
-    TitleLabel.Font = Enum.Font.GothamBold
-    TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    TitleLabel.Size = UDim2.new(1, -90, 1, 0); TitleLabel.Position = UDim2.new(0, 10, 0, 0)
+    TitleLabel.BackgroundTransparency = 1; TitleLabel.Text = Config.Name or "V1 Library"; TitleLabel.TextColor3 = Window.Accent; TitleLabel.Font = Enum.Font.GothamBold; TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 
+    -- Top-Bar Buttons (Padded Hover Effects)
     local SettingsBtn = RegText(Instance.new("TextButton", TitleBar), 14)
-    SettingsBtn.Size = UDim2.new(0, 30, 0, 30)
-    SettingsBtn.Position = UDim2.new(1, -90, 0, 0)
-    SettingsBtn.BackgroundTransparency = 1
-    SettingsBtn.Text = "⚙"
-    SettingsBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
-    SettingsBtn.Font = Enum.Font.GothamBold
+    SettingsBtn.Size = UDim2.new(0, 22, 0, 22); SettingsBtn.Position = UDim2.new(1, -79, 0.5, 0); SettingsBtn.AnchorPoint = Vector2.new(0, 0.5)
+    SettingsBtn.BackgroundTransparency = 1; SettingsBtn.Text = "⚙"; SettingsBtn.TextColor3 = Color3.fromRGB(150, 150, 150); SettingsBtn.Font = Enum.Font.GothamBold
     Instance.new("UICorner", SettingsBtn).CornerRadius = UDim.new(0, 4)
     AddHoverBg(SettingsBtn, Color3.fromRGB(50, 50, 55), Color3.new())
 
     local MinimizeBtn = RegText(Instance.new("TextButton", TitleBar), 14)
-    MinimizeBtn.Size = UDim2.new(0, 30, 0, 30)
-    MinimizeBtn.Position = UDim2.new(1, -60, 0, 0)
-    MinimizeBtn.BackgroundTransparency = 1
-    MinimizeBtn.Text = "—"
-    MinimizeBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
-    MinimizeBtn.Font = Enum.Font.GothamBold
+    MinimizeBtn.Size = UDim2.new(0, 22, 0, 22); MinimizeBtn.Position = UDim2.new(1, -53, 0.5, 0); MinimizeBtn.AnchorPoint = Vector2.new(0, 0.5)
+    MinimizeBtn.BackgroundTransparency = 1; MinimizeBtn.Text = "—"; MinimizeBtn.TextColor3 = Color3.fromRGB(150, 150, 150); MinimizeBtn.Font = Enum.Font.GothamBold
     Instance.new("UICorner", MinimizeBtn).CornerRadius = UDim.new(0, 4)
     AddHoverBg(MinimizeBtn, Color3.fromRGB(50, 50, 55), Color3.new())
 
     local CloseBtn = RegText(Instance.new("TextButton", TitleBar), 14)
-    CloseBtn.Size = UDim2.new(0, 30, 0, 30)
-    CloseBtn.Position = UDim2.new(1, -30, 0, 0)
-    CloseBtn.BackgroundTransparency = 1
-    CloseBtn.Text = "X" 
-    CloseBtn.TextColor3 = Color3.fromRGB(200, 80, 80)
-    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.Size = UDim2.new(0, 22, 0, 22); CloseBtn.Position = UDim2.new(1, -27, 0.5, 0); CloseBtn.AnchorPoint = Vector2.new(0, 0.5)
+    CloseBtn.BackgroundTransparency = 1; CloseBtn.Text = "X"; CloseBtn.TextColor3 = Color3.fromRGB(200, 80, 80); CloseBtn.Font = Enum.Font.GothamBold
     Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 4)
     AddHoverBg(CloseBtn, Color3.fromRGB(220, 60, 60), Color3.new())
 
-    local minimized = false
     MinimizeBtn.MouseButton1Click:Connect(function()
         minimized = not minimized
         MainFrame:TweenSize(UDim2.new(0, 240, 0, minimized and 30 or 330), "Out", "Quad", 0.25, true)
     end)
-    CloseBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
+
+    -- ==========================================
+    -- SAFE EXIT CONFIRMATION FRAME
+    -- ==========================================
+    local ConfirmFrame = Instance.new("Frame", MainFrame)
+    ConfirmFrame.Size = UDim2.new(1, 0, 1, 0); ConfirmFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+    ConfirmFrame.BackgroundTransparency = 0.15; ConfirmFrame.Active = true; ConfirmFrame.Visible = false; ConfirmFrame.ZIndex = 20
+    Instance.new("UICorner", ConfirmFrame).CornerRadius = UDim.new(0, 6)
+
+    local ConfirmMsg = RegText(Instance.new("TextLabel", ConfirmFrame), 14)
+    ConfirmMsg.Size = UDim2.new(1, -20, 0, 40); ConfirmMsg.Position = UDim2.new(0, 10, 0, 90)
+    ConfirmMsg.BackgroundTransparency = 1; ConfirmMsg.Text = "Disable script and\ndestroy UI?"; ConfirmMsg.TextColor3 = Color3.fromRGB(255, 255, 255); ConfirmMsg.Font = Enum.Font.GothamMedium; ConfirmMsg.ZIndex = 21
+
+    local YesBtn = RegText(Instance.new("TextButton", ConfirmFrame), 12)
+    YesBtn.Size = UDim2.new(0, 80, 0, 30); YesBtn.Position = UDim2.new(0, 25, 0, 150)
+    YesBtn.BackgroundColor3 = Color3.fromRGB(231, 76, 60); YesBtn.Text = "YES"; YesBtn.TextColor3 = Color3.fromRGB(255, 255, 255); YesBtn.Font = Enum.Font.GothamBold; YesBtn.ZIndex = 21
+    Instance.new("UICorner", YesBtn).CornerRadius = UDim.new(0, 4)
+    AddHoverBg(YesBtn, Color3.fromRGB(255, 90, 75), Color3.fromRGB(231, 76, 60))
+
+    local NoBtn = RegText(Instance.new("TextButton", ConfirmFrame), 12)
+    NoBtn.Size = UDim2.new(0, 80, 0, 30); NoBtn.Position = UDim2.new(1, -105, 0, 150)
+    NoBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 65); NoBtn.Text = "NO"; NoBtn.TextColor3 = Color3.fromRGB(255, 255, 255); NoBtn.Font = Enum.Font.GothamBold; NoBtn.ZIndex = 21
+    Instance.new("UICorner", NoBtn).CornerRadius = UDim.new(0, 4)
+    AddHoverBg(NoBtn, Color3.fromRGB(90, 90, 95), Color3.fromRGB(60, 60, 65))
+
+    CloseBtn.MouseButton1Click:Connect(function() 
+        MaximizeWindow()
+        ConfirmFrame.Visible = true 
+    end)
+    NoBtn.MouseButton1Click:Connect(function() ConfirmFrame.Visible = false end)
+    YesBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
 
     -- ==========================================
     -- TAB & SETTINGS ROUTING
     -- ==========================================
     local TabBar = Instance.new("Frame", MainFrame)
-    TabBar.Size = UDim2.new(1, 0, 0, 25)
-    TabBar.Position = UDim2.new(0, 0, 0, 30)
-    TabBar.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
-    TabBar.BorderSizePixel = 0
+    TabBar.Size = UDim2.new(1, 0, 0, 25); TabBar.Position = UDim2.new(0, 0, 0, 30); TabBar.BackgroundColor3 = Color3.fromRGB(30, 30, 35); TabBar.BorderSizePixel = 0
 
     local TabHighlight = Instance.new("Frame", TabBar)
-    TabHighlight.Size = UDim2.new(0, 0, 0, 2)
-    TabHighlight.Position = UDim2.new(0, 0, 1, -2)
-    TabHighlight.BackgroundColor3 = Window.Accent
-    TabHighlight.BorderSizePixel = 0
+    TabHighlight.Size = UDim2.new(0, 0, 0, 2); TabHighlight.Position = UDim2.new(0, 0, 1, -2); TabHighlight.BackgroundColor3 = Window.Accent; TabHighlight.BorderSizePixel = 0
 
     local TabContainer = Instance.new("Frame", MainFrame)
-    TabContainer.Size = UDim2.new(1, 0, 1, -55)
-    TabContainer.Position = UDim2.new(0, 0, 0, 55)
-    TabContainer.BackgroundTransparency = 1
+    TabContainer.Size = UDim2.new(1, 0, 1, -55); TabContainer.Position = UDim2.new(0, 0, 0, 55); TabContainer.BackgroundTransparency = 1
 
     local SettingsContainer = Instance.new("ScrollingFrame", MainFrame)
-    SettingsContainer.Size = UDim2.new(1, 0, 1, -30)
-    SettingsContainer.Position = UDim2.new(0, 0, 0, 30)
-    SettingsContainer.BackgroundTransparency = 1
-    SettingsContainer.ScrollBarThickness = 0
-    SettingsContainer.Visible = false
+    SettingsContainer.Size = UDim2.new(1, 0, 1, -55); SettingsContainer.Position = UDim2.new(0, 0, 0, 55); SettingsContainer.BackgroundTransparency = 1
+    SettingsContainer.ScrollBarThickness = 0; SettingsContainer.Visible = false
     local SettingsListLayout = Instance.new("UIListLayout", SettingsContainer)
-    SettingsListLayout.Padding = UDim.new(0, 5)
-    SettingsListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    Instance.new("UIPadding", SettingsContainer).PaddingTop = UDim.new(0, 10)
+    SettingsListLayout.Padding = UDim.new(0, 5); SettingsListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    Instance.new("UIPadding", SettingsContainer).PaddingTop = UDim.new(0, 5)
     SettingsListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        SettingsContainer.CanvasSize = UDim2.new(0, 0, 0, SettingsListLayout.AbsoluteContentSize.Y + 20)
+        SettingsContainer.CanvasSize = UDim2.new(0, 0, 0, SettingsListLayout.AbsoluteContentSize.Y + 15)
     end)
 
     SettingsBtn.MouseButton1Click:Connect(function()
-        TabContainer.Visible = false; TabBar.Visible = false
-        SettingsContainer.Visible = true
+        MaximizeWindow()
+        TabContainer.Visible = false; SettingsContainer.Visible = true
         SettingsBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
         for _, t in pairs(Window.Tabs) do t.Btn.TextColor3 = Color3.fromRGB(120, 120, 120) end
+        TabHighlight.Visible = false
     end)
 
     -- ==========================================
     -- DROPDOWN ENGINE (Screen-Wide Blocker)
     -- ==========================================
     local DropdownBlocker = Instance.new("TextButton", ScreenGui)
-    DropdownBlocker.Size = UDim2.new(1, 0, 1, 0)
-    DropdownBlocker.BackgroundTransparency = 1
-    DropdownBlocker.Text = ""
-    DropdownBlocker.ZIndex = 998
-    DropdownBlocker.Visible = false
+    DropdownBlocker.Size = UDim2.new(1, 0, 1, 0); DropdownBlocker.BackgroundTransparency = 1; DropdownBlocker.Text = ""; DropdownBlocker.ZIndex = 998; DropdownBlocker.Visible = false
 
     local DropdownGui = Instance.new("CanvasGroup", ScreenGui)
-    DropdownGui.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
-    DropdownGui.ZIndex = 999
-    DropdownGui.Visible = false
+    DropdownGui.BackgroundColor3 = Color3.fromRGB(35, 35, 40); DropdownGui.ZIndex = 999; DropdownGui.Visible = false
     Instance.new("UICorner", DropdownGui).CornerRadius = UDim.new(0, 4)
     Instance.new("UIStroke", DropdownGui).Color = Color3.fromRGB(60, 60, 65)
     table.insert(Window.FloatingGroups, DropdownGui)
@@ -302,8 +277,7 @@ function V1Library:CreateWindow(Config)
     DropdownLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
     DropdownBlocker.MouseButton1Click:Connect(function()
-        DropdownBlocker.Visible = false
-        DropdownGui.Visible = false
+        DropdownBlocker.Visible = false; DropdownGui.Visible = false
         for _, child in pairs(DropdownGui:GetChildren()) do
             if child:IsA("TextButton") then child:Destroy() end
         end
@@ -317,27 +291,18 @@ function V1Library:CreateWindow(Config)
 
         function Maker:CreateButton(btnText, callback)
             local Btn = RegText(Instance.new("TextButton", ParentFrame), 11)
-            Btn.Size = UDim2.new(1, -20, 0, 30)
-            Btn.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
-            Btn.Text = btnText
-            Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Btn.Font = Enum.Font.GothamBold
+            Btn.Size = UDim2.new(1, -20, 0, 30); Btn.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
+            Btn.Text = btnText; Btn.TextColor3 = Color3.fromRGB(255, 255, 255); Btn.Font = Enum.Font.GothamBold
             Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 4)
             AddHoverBg(Btn, Color3.fromRGB(80, 180, 250), Color3.fromRGB(52, 152, 219))
             Btn.MouseButton1Click:Connect(callback)
-            return {
-                SetText = function(t) Btn.Text = t end,
-                SetColor = function(c, hc) Btn.BackgroundColor3 = c; AddHoverBg(Btn, hc or c, c) end
-            }
+            return { SetText = function(t) Btn.Text = t end, SetColor = function(c, hc) Btn.BackgroundColor3 = c; AddHoverBg(Btn, hc or c, c) end }
         end
 
         function Maker:CreateToggle(btnText, defaultState, callback)
             local state = defaultState
             local Btn = RegText(Instance.new("TextButton", ParentFrame), 12)
-            Btn.Size = UDim2.new(1, -20, 0, 45)
-            Btn.Text = btnText
-            Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Btn.Font = Enum.Font.GothamBold
+            Btn.Size = UDim2.new(1, -20, 0, 45); Btn.Text = btnText; Btn.TextColor3 = Color3.fromRGB(255, 255, 255); Btn.Font = Enum.Font.GothamBold
             Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 4)
 
             local function UpdateApp(isHover)
@@ -354,27 +319,23 @@ function V1Library:CreateWindow(Config)
 
         function Maker:CreateMiniToggle(labelTxt, defaultVal, tooltipTxt, callback)
             local Frame = Instance.new("Frame", ParentFrame)
-            Frame.Size = UDim2.new(1, -20, 0, 35)
-            Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            Frame.Size = UDim2.new(1, -20, 0, 35); Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
             Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 4)
 
             local label = RegText(Instance.new("TextLabel", Frame), 11)
             label.Size = UDim2.new(0, 100, 0, 20); label.Position = UDim2.new(0, 25, 0, 7)
-            label.BackgroundTransparency = 1; label.Text = labelTxt
-            label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
+            label.BackgroundTransparency = 1; label.Text = labelTxt; label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
 
             local info = RegText(Instance.new("TextButton", Frame), 10)
             info.Size = UDim2.new(0, 14, 0, 14); info.Position = UDim2.new(0, 5, 0, 10)
-            info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"
-            info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
+            info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"; info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
             Instance.new("UICorner", info).CornerRadius = UDim.new(1, 0)
             BindTooltip(info, label, tooltipTxt)
 
             local btn = RegText(Instance.new("TextButton", Frame), 10)
             btn.Size = UDim2.new(0, 45, 0, 22); btn.Position = UDim2.new(1, -55, 0, 6)
             btn.BackgroundColor3 = defaultVal and Color3.fromRGB(46, 204, 113) or Color3.fromRGB(60, 60, 65)
-            btn.Text = defaultVal and "ON" or "OFF"
-            btn.TextColor3 = Color3.fromRGB(255, 255, 255); btn.Font = Enum.Font.GothamBold
+            btn.Text = defaultVal and "ON" or "OFF"; btn.TextColor3 = Color3.fromRGB(255, 255, 255); btn.Font = Enum.Font.GothamBold
             Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
             
             local state = defaultVal
@@ -388,24 +349,19 @@ function V1Library:CreateWindow(Config)
 
         function Maker:CreateDualStatus(topDefault, bottomDefault)
             local Container = Instance.new("Frame", ParentFrame)
-            Container.Size = UDim2.new(1, -20, 0, 55)
-            Container.BackgroundTransparency = 1
+            Container.Size = UDim2.new(1, -20, 0, 55); Container.BackgroundTransparency = 1
             
             local TopFrame = Instance.new("Frame", Container)
-            TopFrame.Size = UDim2.new(1, 0, 0, 25)
-            TopFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
+            TopFrame.Size = UDim2.new(1, 0, 0, 25); TopFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
             Instance.new("UICorner", TopFrame).CornerRadius = UDim.new(0, 4)
             local TopLabel = RegText(Instance.new("TextLabel", TopFrame), 11)
-            TopLabel.Size = UDim2.new(1, 0, 1, 0)
-            TopLabel.BackgroundTransparency = 1; TopLabel.Text = topDefault; TopLabel.TextColor3 = Color3.fromRGB(120, 120, 120); TopLabel.Font = Enum.Font.GothamBold
+            TopLabel.Size = UDim2.new(1, 0, 1, 0); TopLabel.BackgroundTransparency = 1; TopLabel.Text = topDefault; TopLabel.TextColor3 = Color3.fromRGB(120, 120, 120); TopLabel.Font = Enum.Font.GothamBold
 
             local BotFrame = Instance.new("Frame", Container)
-            BotFrame.Size = UDim2.new(1, 0, 0, 25); BotFrame.Position = UDim2.new(0, 0, 0, 30)
-            BotFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+            BotFrame.Size = UDim2.new(1, 0, 0, 25); BotFrame.Position = UDim2.new(0, 0, 0, 30); BotFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
             Instance.new("UICorner", BotFrame).CornerRadius = UDim.new(0, 4)
             local BotLabel = RegText(Instance.new("TextLabel", BotFrame), 11)
-            BotLabel.Size = UDim2.new(1, 0, 1, 0)
-            BotLabel.BackgroundTransparency = 1; BotLabel.Text = bottomDefault; BotLabel.TextColor3 = Color3.fromRGB(200, 200, 200); BotLabel.Font = Enum.Font.GothamBold
+            BotLabel.Size = UDim2.new(1, 0, 1, 0); BotLabel.BackgroundTransparency = 1; BotLabel.Text = bottomDefault; BotLabel.TextColor3 = Color3.fromRGB(200, 200, 200); BotLabel.Font = Enum.Font.GothamBold
             
             return {
                 UpdateTop = function(text, color) TopLabel.Text = text; if color then TopLabel.TextColor3 = color end end,
@@ -415,27 +371,22 @@ function V1Library:CreateWindow(Config)
 
         function Maker:CreateInput(labelTxt, boundsTxt, valRef, min, max, isFloat, tooltipTxt, callback)
             local Frame = Instance.new("Frame", ParentFrame)
-            Frame.Size = UDim2.new(1, -20, 0, 45)
-            Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            Frame.Size = UDim2.new(1, -20, 0, 45); Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
             Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 4)
 
             local label = RegText(Instance.new("TextLabel", Frame), 11)
-            label.Size = UDim2.new(0, 80, 0, 20); label.Position = UDim2.new(0, 25, 0, 12)
-            label.BackgroundTransparency = 1; label.Text = labelTxt; label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
+            label.Size = UDim2.new(0, 80, 0, 20); label.Position = UDim2.new(0, 25, 0, 12); label.BackgroundTransparency = 1; label.Text = labelTxt; label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
 
             local info = RegText(Instance.new("TextButton", Frame), 10)
-            info.Size = UDim2.new(0, 14, 0, 14); info.Position = UDim2.new(0, 5, 0, 15)
-            info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"; info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
+            info.Size = UDim2.new(0, 14, 0, 14); info.Position = UDim2.new(0, 5, 0, 15); info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"; info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
             Instance.new("UICorner", info).CornerRadius = UDim.new(1, 0)
             BindTooltip(info, label, tooltipTxt)
 
             local bounds = RegText(Instance.new("TextLabel", Frame), 10)
-            bounds.Size = UDim2.new(0, 60, 0, 20); bounds.Position = UDim2.new(1, -120, 0, 12)
-            bounds.BackgroundTransparency = 1; bounds.Text = boundsTxt; bounds.TextColor3 = Color3.fromRGB(120, 120, 120); bounds.Font = Enum.Font.Gotham; bounds.TextXAlignment = Enum.TextXAlignment.Right
+            bounds.Size = UDim2.new(0, 60, 0, 20); bounds.Position = UDim2.new(1, -120, 0, 12); bounds.BackgroundTransparency = 1; bounds.Text = boundsTxt; bounds.TextColor3 = Color3.fromRGB(120, 120, 120); bounds.Font = Enum.Font.Gotham; bounds.TextXAlignment = Enum.TextXAlignment.Right
 
             local box = RegText(Instance.new("TextBox", Frame), 11)
-            box.Size = UDim2.new(0, 45, 0, 22); box.Position = UDim2.new(1, -55, 0, 11)
-            box.BackgroundColor3 = Color3.fromRGB(40, 40, 45); box.TextColor3 = Color3.fromRGB(255, 255, 255); box.Font = Enum.Font.Gotham
+            box.Size = UDim2.new(0, 45, 0, 22); box.Position = UDim2.new(1, -55, 0, 11); box.BackgroundColor3 = Color3.fromRGB(40, 40, 45); box.TextColor3 = Color3.fromRGB(255, 255, 255); box.Font = Enum.Font.Gotham
             box.Text = isFloat and string.format("%.1f", valRef) or tostring(valRef)
             Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
 
@@ -447,19 +398,27 @@ function V1Library:CreateWindow(Config)
             end)
         end
 
-        function Maker:CreateDropdown(title, options, isMultiSelect, callback)
+        function Maker:CreateDropdown(labelTxt, options, isMultiSelect, tooltipTxt, callback)
             local selected = isMultiSelect and {} or (options[1] or "None")
-            local DropBtn = RegText(Instance.new("TextButton", ParentFrame), 11)
-            DropBtn.Size = UDim2.new(1, -20, 0, 30)
-            DropBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
-            DropBtn.Text = isMultiSelect and "Select Items..." or selected
-            DropBtn.TextColor3 = Color3.fromRGB(255, 255, 255); DropBtn.Font = Enum.Font.GothamBold
+            local Frame = Instance.new("Frame", ParentFrame)
+            Frame.Size = UDim2.new(1, -20, 0, 45); Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 4)
+
+            local label = RegText(Instance.new("TextLabel", Frame), 11)
+            label.Size = UDim2.new(0, 80, 0, 20); label.Position = UDim2.new(0, 25, 0, 12); label.BackgroundTransparency = 1; label.Text = labelTxt; label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
+
+            local info = RegText(Instance.new("TextButton", Frame), 10)
+            info.Size = UDim2.new(0, 14, 0, 14); info.Position = UDim2.new(0, 5, 0, 15); info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"; info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
+            Instance.new("UICorner", info).CornerRadius = UDim.new(1, 0)
+            BindTooltip(info, label, tooltipTxt)
+
+            local DropBtn = RegText(Instance.new("TextButton", Frame), 10)
+            DropBtn.Size = UDim2.new(0, 100, 0, 22); DropBtn.Position = UDim2.new(1, -110, 0, 11)
+            DropBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 45); DropBtn.Text = isMultiSelect and "Select..." or selected; DropBtn.TextColor3 = Color3.fromRGB(255, 255, 255); DropBtn.Font = Enum.Font.GothamBold
             Instance.new("UICorner", DropBtn).CornerRadius = UDim.new(0, 4)
-            Instance.new("UIStroke", DropBtn).Color = Color3.fromRGB(60, 60, 65)
 
             DropBtn.MouseButton1Click:Connect(function()
-                DropdownGui:ClearAllChildren()
-                Instance.new("UIListLayout", DropdownGui).SortOrder = Enum.SortOrder.LayoutOrder
+                DropdownGui:ClearAllChildren(); Instance.new("UIListLayout", DropdownGui).SortOrder = Enum.SortOrder.LayoutOrder
                 
                 local btnPos = DropBtn.AbsolutePosition / Window.Scale
                 local btnSize = DropBtn.AbsoluteSize / Window.Scale
@@ -467,20 +426,12 @@ function V1Library:CreateWindow(Config)
                 DropdownGui.Size = UDim2.new(0, btnSize.X, 0, math.clamp(#options * 25, 25, 150))
                 
                 for _, opt in ipairs(options) do
-                    local OptBtn = RegText(Instance.new("TextButton", DropdownGui), 11)
-                    OptBtn.Size = UDim2.new(1, 0, 0, 25)
-                    OptBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
-                    OptBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
-                    OptBtn.Font = Enum.Font.Gotham
-                    OptBtn.Text = opt
+                    local OptBtn = RegText(Instance.new("TextButton", DropdownGui), 10)
+                    OptBtn.Size = UDim2.new(1, 0, 0, 25); OptBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 40); OptBtn.TextColor3 = Color3.fromRGB(200, 200, 200); OptBtn.Font = Enum.Font.Gotham; OptBtn.Text = opt
                     
                     local isOptSelected = false
-                    if isMultiSelect then
-                        for _, v in ipairs(selected) do if v == opt then isOptSelected = true break end end
-                    else
-                        isOptSelected = (selected == opt)
-                    end
-                    
+                    if isMultiSelect then for _, v in ipairs(selected) do if v == opt then isOptSelected = true break end end
+                    else isOptSelected = (selected == opt) end
                     if isOptSelected then OptBtn.TextColor3 = Window.Accent end
 
                     OptBtn.MouseButton1Click:Connect(function()
@@ -489,16 +440,13 @@ function V1Library:CreateWindow(Config)
                                 for i, v in ipairs(selected) do if v == opt then table.remove(selected, i) break end end
                                 OptBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
                             else
-                                table.insert(selected, opt)
-                                OptBtn.TextColor3 = Window.Accent
+                                table.insert(selected, opt); OptBtn.TextColor3 = Window.Accent
                             end
                             isOptSelected = not isOptSelected
-                            DropBtn.Text = #selected > 0 and ("Selected: " .. #selected) or "Select Items..."
+                            DropBtn.Text = #selected > 0 and ("Selected (" .. #selected .. ")") or "Select..."
                             callback(selected)
                         else
-                            selected = opt
-                            DropBtn.Text = selected
-                            callback(selected)
+                            selected = opt; DropBtn.Text = selected; callback(selected)
                             DropdownBlocker.Visible = false; DropdownGui.Visible = false
                         end
                     end)
@@ -510,17 +458,14 @@ function V1Library:CreateWindow(Config)
 
         function Maker:CreateStatBox(titleText)
             local StatBox = Instance.new("Frame", ParentFrame)
-            StatBox.Size = UDim2.new(1, -20, 0, 80)
-            StatBox.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            StatBox.Size = UDim2.new(1, -20, 0, 80); StatBox.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
             Instance.new("UICorner", StatBox).CornerRadius = UDim.new(0, 4)
 
             local StatTitle = RegText(Instance.new("TextLabel", StatBox), 12)
-            StatTitle.Size = UDim2.new(1, 0, 0, 30); StatTitle.BackgroundTransparency = 1
-            StatTitle.Text = string.upper(titleText); StatTitle.TextColor3 = Color3.fromRGB(150, 150, 150); StatTitle.Font = Enum.Font.GothamBold
+            StatTitle.Size = UDim2.new(1, 0, 0, 30); StatTitle.BackgroundTransparency = 1; StatTitle.Text = string.upper(titleText); StatTitle.TextColor3 = Color3.fromRGB(150, 150, 150); StatTitle.Font = Enum.Font.GothamBold
 
             local StatCount = RegText(Instance.new("TextLabel", StatBox), 32)
-            StatCount.Size = UDim2.new(1, 0, 0, 40); StatCount.Position = UDim2.new(0, 0, 0, 30); StatCount.BackgroundTransparency = 1
-            StatCount.Text = "0"; StatCount.TextColor3 = Window.Accent; StatCount.Font = Enum.Font.GothamBlack
+            StatCount.Size = UDim2.new(1, 0, 0, 40); StatCount.Position = UDim2.new(0, 0, 0, 30); StatCount.BackgroundTransparency = 1; StatCount.Text = "0"; StatCount.TextColor3 = Window.Accent; StatCount.Font = Enum.Font.GothamBlack
             
             return function(newVal) StatCount.Text = tostring(newVal) end
         end
@@ -538,21 +483,16 @@ function V1Library:CreateWindow(Config)
         local TabBtn = RegText(Instance.new("TextButton", TabBar), 12)
         TabBtn.BackgroundTransparency = 1; TabBtn.Text = name; TabBtn.Font = Enum.Font.GothamMedium
         
-        -- Separator Logic (Adds to all except the first dynamically)
         if tabCount > 1 then
             local Sep = Instance.new("Frame", TabBtn)
-            Sep.Size = UDim2.new(0, 1, 0.6, 0); Sep.Position = UDim2.new(0, 0, 0.2, 0)
-            Sep.BackgroundColor3 = Color3.fromRGB(60, 60, 65); Sep.BorderSizePixel = 0
+            Sep.Size = UDim2.new(0, 1, 0.6, 0); Sep.Position = UDim2.new(0, 0, 0.2, 0); Sep.BackgroundColor3 = Color3.fromRGB(60, 60, 65); Sep.BorderSizePixel = 0
         end
 
         local ScrollFrame = Instance.new("ScrollingFrame", TabContainer)
-        ScrollFrame.Size = UDim2.new(1, 0, 1, 0); ScrollFrame.BackgroundTransparency = 1
-        ScrollFrame.ScrollBarThickness = 2; ScrollFrame.Visible = false
+        ScrollFrame.Size = UDim2.new(1, 0, 1, 0); ScrollFrame.BackgroundTransparency = 1; ScrollFrame.ScrollBarThickness = 2; ScrollFrame.Visible = false
         
         local UIListLayout = Instance.new("UIListLayout", ScrollFrame)
-        UIListLayout.Padding = UDim.new(0, 5)
-        UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-        UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        UIListLayout.Padding = UDim.new(0, 5); UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center; UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
         Instance.new("UIPadding", ScrollFrame).PaddingTop = UDim.new(0, 5)
 
         UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
@@ -560,35 +500,30 @@ function V1Library:CreateWindow(Config)
         end)
 
         for i, tabData in ipairs(Window.Tabs) do
-            tabData.Btn.Size = UDim2.new(TabSize, 0, 1, 0)
-            tabData.Btn.Position = UDim2.new(TabSize * (i - 1), 0, 0, 0)
+            tabData.Btn.Size = UDim2.new(TabSize, 0, 1, 0); tabData.Btn.Position = UDim2.new(TabSize * (i - 1), 0, 0, 0)
         end
-        TabBtn.Size = UDim2.new(TabSize, 0, 1, 0)
-        TabBtn.Position = UDim2.new(TabSize * (tabCount - 1), 0, 0, 0)
+        TabBtn.Size = UDim2.new(TabSize, 0, 1, 0); TabBtn.Position = UDim2.new(TabSize * (tabCount - 1), 0, 0, 0)
         TabHighlight.Size = UDim2.new(TabSize, 0, 0, 2)
 
         local TabElements = {Btn = TabBtn, Frame = ScrollFrame, Index = tabCount}
         table.insert(Window.Tabs, TabElements)
 
         TabBtn.MouseButton1Click:Connect(function()
-            SettingsContainer.Visible = false; TabBar.Visible = true; TabContainer.Visible = true
+            SettingsContainer.Visible = false; TabContainer.Visible = true; TabHighlight.Visible = true
             SettingsBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
             for _, t in pairs(Window.Tabs) do t.Frame.Visible = false; t.Btn.TextColor3 = Color3.fromRGB(120, 120, 120) end
-            ScrollFrame.Visible = true
-            TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            ScrollFrame.Visible = true; TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
             TabHighlight:TweenPosition(UDim2.new(TabSize * (TabElements.Index - 1), 0, 1, -2), "Out", "Quad", 0.2, true)
             Window.ActiveTab = name
         end)
 
-        if tabCount == 1 then
-            ScrollFrame.Visible = true; TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Window.ActiveTab = name
+        if tabCount == 1 then ScrollFrame.Visible = true; TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255); Window.ActiveTab = name
         else TabBtn.TextColor3 = Color3.fromRGB(120, 120, 120) end
 
         return CreateElementMaker(ScrollFrame)
     end
 
-    Window:SetOpacity(Window.Opacity) -- Initialize
+    Window:SetOpacity(Window.Opacity)
     return Window
 end
 
