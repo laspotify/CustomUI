@@ -1,0 +1,418 @@
+-- =====================================================================
+-- 🎨 V13 UI ARCHITECTURE LIBRARY
+-- Features: Custom Opacity Engine, Native Scaling, Tooltip Engine, 
+--           Draggable Windows, Top-Right Anchoring, and Dynamic Tabs.
+-- =====================================================================
+
+local V13Library = {}
+
+local CoreGui = (pcall(function() return gethui() end) and gethui()) or game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+function V13Library:CreateWindow(Config)
+    local Window = {
+        Tabs = {},
+        ActiveTab = nil,
+        Opacity = Config.Opacity or 1.0,
+        Scale = Config.Scale or 1.0,
+        FontOffset = Config.FontOffset or 0
+    }
+
+    local RegisteredTexts = {}
+    local function RegText(element, baseSize)
+        table.insert(RegisteredTexts, {el = element, base = baseSize})
+        element.TextSize = baseSize + Window.FontOffset
+        return element
+    end
+
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = HttpService:GenerateGUID(false)
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.Parent = CoreGui
+
+    local UIScaler = Instance.new("UIScale", ScreenGui)
+    UIScaler.Scale = Window.Scale
+
+    -- Opacity Engine
+    local function ApplyOp(el)
+        if not el or not el.Parent then return end
+        pcall(function() 
+            if el:GetAttribute("BaseBg") == nil then el:SetAttribute("BaseBg", el.BackgroundTransparency) end
+            local bg = el:GetAttribute("BaseBg")
+            el.BackgroundTransparency = bg + (1 - Window.Opacity) * (1 - bg)
+        end)
+        pcall(function() 
+            if el:GetAttribute("BaseTxt") == nil then el:SetAttribute("BaseTxt", el.TextTransparency) end
+            local txt = el:GetAttribute("BaseTxt")
+            el.TextTransparency = txt + (1 - Window.Opacity) * (1 - txt)
+        end)
+        pcall(function() 
+            if el:IsA("UIStroke") then
+                if el:GetAttribute("BaseStrk") == nil then el:SetAttribute("BaseStrk", el.Transparency) end
+                local strk = el:GetAttribute("BaseStrk")
+                el.Transparency = strk + (1 - Window.Opacity) * (1 - strk)
+            end
+        end)
+        pcall(function()
+            if el:IsA("ScrollingFrame") then
+                if el:GetAttribute("BaseScrl") == nil then el:SetAttribute("BaseScrl", el.ScrollBarImageTransparency) end
+                local scrl = el:GetAttribute("BaseScrl")
+                el.ScrollBarImageTransparency = scrl + (1 - Window.Opacity) * (1 - scrl)
+            end
+        end)
+    end
+
+    local function UpdateGlobalOpacity()
+        for _, child in pairs(ScreenGui:GetDescendants()) do ApplyOp(child) end
+    end
+
+    function Window:SetOpacity(val) Window.Opacity = val; UpdateGlobalOpacity() end
+    function Window:SetScale(val) Window.Scale = val; UIScaler.Scale = val end
+    function Window:SetFontOffset(val)
+        Window.FontOffset = val
+        for _, t in pairs(RegisteredTexts) do pcall(function() t.el.TextSize = t.base + Window.FontOffset end) end
+    end
+
+    -- Tooltip Engine
+    local TooltipGui = Instance.new("Frame", ScreenGui)
+    TooltipGui.Size = UDim2.new(0, 180, 0, 0)
+    TooltipGui.AutomaticSize = Enum.AutomaticSize.Y
+    TooltipGui.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    TooltipGui.ZIndex = 100
+    TooltipGui.Visible = false
+    Instance.new("UICorner", TooltipGui).CornerRadius = UDim.new(0, 4)
+    Instance.new("UIStroke", TooltipGui).Color = Color3.fromRGB(100, 100, 100)
+
+    local TooltipText = RegText(Instance.new("TextLabel", TooltipGui), 11)
+    TooltipText.Size = UDim2.new(1, -10, 0, 0)
+    TooltipText.Position = UDim2.new(0, 5, 0, 5)
+    TooltipText.AutomaticSize = Enum.AutomaticSize.Y
+    TooltipText.BackgroundTransparency = 1
+    TooltipText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TooltipText.Font = Enum.Font.Gotham
+    TooltipText.TextWrapped = true
+    TooltipText.ZIndex = 101
+    TooltipText.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UIPadding", TooltipGui).PaddingBottom = UDim.new(0, 5)
+
+    local function BindTooltip(button, labelNode, text)
+        button.MouseEnter:Connect(function()
+            TooltipText.Text = text
+            local realY = (button.AbsolutePosition.Y / UIScaler.Scale) + (button.AbsoluteSize.Y / UIScaler.Scale) + 2
+            local realX = (labelNode.AbsolutePosition.X / UIScaler.Scale)
+            TooltipGui.Position = UDim2.new(0, realX, 0, realY)
+            TooltipGui.Visible = true; UpdateGlobalOpacity()
+        end)
+        button.MouseLeave:Connect(function() TooltipGui.Visible = false end)
+    end
+
+    local function AddHoverBg(element, hoverColor, defaultColor)
+        element.MouseEnter:Connect(function() TweenService:Create(element, TweenInfo.new(0.15), {BackgroundColor3 = hoverColor}):Play() end)
+        element.MouseLeave:Connect(function() TweenService:Create(element, TweenInfo.new(0.15), {BackgroundColor3 = defaultColor}):Play() end)
+    end
+
+    -- Main UI Architecture (Top-Right Anchored)
+    local MainFrame = Instance.new("Frame", ScreenGui)
+    MainFrame.Size = UDim2.new(0, 240, 0, 330)
+    MainFrame.AnchorPoint = Vector2.new(1, 0)
+    MainFrame.Position = UDim2.new(1, -20, 0, 20)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+    MainFrame.ClipsDescendants = true
+    MainFrame.Active = true 
+    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 6)
+
+    local dragging, dragInput, dragStart, startPos
+    local TitleBar = Instance.new("Frame", MainFrame)
+    TitleBar.Size = UDim2.new(1, 0, 0, 30)
+    TitleBar.BackgroundTransparency = 1
+    TitleBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; dragStart = input.Position; startPos = MainFrame.Position
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+        end
+    end)
+    TitleBar.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+    UserInputService.InputChanged:Connect(function(input) if input == dragInput and dragging then 
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end end)
+
+    local TitleLabel = RegText(Instance.new("TextLabel", TitleBar), 13)
+    TitleLabel.Size = UDim2.new(1, -90, 1, 0)
+    TitleLabel.Position = UDim2.new(0, 10, 0, 0)
+    TitleLabel.BackgroundTransparency = 1
+    TitleLabel.Text = Config.Name or "V13 Library"
+    TitleLabel.TextColor3 = Config.Accent or Color3.fromRGB(250, 100, 180)
+    TitleLabel.Font = Enum.Font.GothamBold
+    TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+    local MinimizeBtn = RegText(Instance.new("TextButton", TitleBar), 14)
+    MinimizeBtn.Size = UDim2.new(0, 30, 0, 30)
+    MinimizeBtn.Position = UDim2.new(1, -60, 0, 0)
+    MinimizeBtn.BackgroundTransparency = 1
+    MinimizeBtn.Text = "—"
+    MinimizeBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
+    MinimizeBtn.Font = Enum.Font.GothamBold
+    local minimized = false
+    MinimizeBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        MainFrame:TweenSize(UDim2.new(0, 240, 0, minimized and 30 or 330), "Out", "Quad", 0.25, true)
+    end)
+
+    local CloseBtn = RegText(Instance.new("TextButton", TitleBar), 14)
+    CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+    CloseBtn.Position = UDim2.new(1, -30, 0, 0)
+    CloseBtn.BackgroundTransparency = 1
+    CloseBtn.Text = "X" 
+    CloseBtn.TextColor3 = Color3.fromRGB(200, 80, 80)
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
+
+    local TabBar = Instance.new("Frame", MainFrame)
+    TabBar.Size = UDim2.new(1, 0, 0, 25)
+    TabBar.Position = UDim2.new(0, 0, 0, 30)
+    TabBar.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+    TabBar.BorderSizePixel = 0
+
+    local TabHighlight = Instance.new("Frame", TabBar)
+    TabHighlight.Size = UDim2.new(0, 0, 0, 2)
+    TabHighlight.Position = UDim2.new(0, 0, 1, -2)
+    TabHighlight.BackgroundColor3 = Config.Accent or Color3.fromRGB(250, 100, 180)
+    TabHighlight.BorderSizePixel = 0
+
+    local TabContainer = Instance.new("Frame", MainFrame)
+    TabContainer.Size = UDim2.new(1, 0, 1, -55)
+    TabContainer.Position = UDim2.new(0, 0, 0, 55)
+    TabContainer.BackgroundTransparency = 1
+
+    local tabCount = 0
+
+    function Window:CreateTab(name)
+        tabCount = tabCount + 1
+        local TabSize = 1 / tabCount
+        TabHighlight.Size = UDim2.new(TabSize, 0, 0, 2)
+
+        local TabBtn = RegText(Instance.new("TextButton", TabBar), 12)
+        TabBtn.BackgroundTransparency = 1
+        TabBtn.Text = name
+        TabBtn.Font = Enum.Font.GothamMedium
+
+        local ScrollFrame = Instance.new("ScrollingFrame", TabContainer)
+        ScrollFrame.Size = UDim2.new(1, 0, 1, 0)
+        ScrollFrame.BackgroundTransparency = 1
+        ScrollFrame.ScrollBarThickness = 2
+        ScrollFrame.Visible = false
+        
+        local UIListLayout = Instance.new("UIListLayout", ScrollFrame)
+        UIListLayout.Padding = UDim.new(0, 5)
+        UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+        local UIPadding = Instance.new("UIPadding", ScrollFrame)
+        UIPadding.PaddingTop = UDim.new(0, 5)
+        UIPadding.PaddingBottom = UDim.new(0, 5)
+
+        UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+            ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
+        end)
+
+        for i, tabData in ipairs(Window.Tabs) do
+            tabData.Btn.Size = UDim2.new(TabSize, 0, 1, 0)
+            tabData.Btn.Position = UDim2.new(TabSize * (i - 1), 0, 0, 0)
+        end
+        TabBtn.Size = UDim2.new(TabSize, 0, 1, 0)
+        TabBtn.Position = UDim2.new(TabSize * (tabCount - 1), 0, 0, 0)
+
+        local TabElements = {Btn = TabBtn, Frame = ScrollFrame, Index = tabCount}
+        table.insert(Window.Tabs, TabElements)
+
+        TabBtn.MouseButton1Click:Connect(function()
+            for _, t in pairs(Window.Tabs) do
+                t.Frame.Visible = false
+                t.Btn.TextColor3 = Color3.fromRGB(120, 120, 120)
+            end
+            ScrollFrame.Visible = true
+            TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            TabHighlight:TweenPosition(UDim2.new(TabSize * (TabElements.Index - 1), 0, 1, -2), "Out", "Quad", 0.2, true)
+            Window.ActiveTab = name
+        end)
+
+        if tabCount == 1 then
+            ScrollFrame.Visible = true
+            TabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Window.ActiveTab = name
+        else
+            TabBtn.TextColor3 = Color3.fromRGB(120, 120, 120)
+        end
+
+        local ElementMaker = {}
+
+        function ElementMaker:CreateButton(btnText, callback)
+            local Btn = RegText(Instance.new("TextButton", ScrollFrame), 11)
+            Btn.Size = UDim2.new(1, -20, 0, 30)
+            Btn.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
+            Btn.Text = btnText
+            Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Btn.Font = Enum.Font.GothamBold
+            Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 4)
+            AddHoverBg(Btn, Color3.fromRGB(80, 180, 250), Color3.fromRGB(52, 152, 219))
+            Btn.MouseButton1Click:Connect(callback)
+            UpdateGlobalOpacity()
+            return {
+                SetText = function(t) Btn.Text = t end
+            }
+        end
+
+        function ElementMaker:CreateToggle(btnText, defaultState, callback)
+            local state = defaultState
+            local Btn = RegText(Instance.new("TextButton", ScrollFrame), 12)
+            Btn.Size = UDim2.new(1, -20, 0, 45)
+            Btn.Text = btnText
+            Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Btn.Font = Enum.Font.GothamBold
+            Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 4)
+
+            local function UpdateAppearance(isHover)
+                if state then
+                    Btn.BackgroundColor3 = isHover and Color3.fromRGB(255, 90, 80) or Color3.fromRGB(231, 76, 60)
+                else
+                    Btn.BackgroundColor3 = isHover and Color3.fromRGB(70, 230, 130) or Color3.fromRGB(46, 204, 113)
+                end
+            end
+
+            UpdateAppearance(false)
+            Btn.MouseEnter:Connect(function() UpdateAppearance(true) end)
+            Btn.MouseLeave:Connect(function() UpdateAppearance(false) end)
+
+            Btn.MouseButton1Click:Connect(function()
+                state = not state
+                UpdateAppearance(true)
+                callback(state)
+            end)
+            UpdateGlobalOpacity()
+            
+            return {
+                SetText = function(t) Btn.Text = t end,
+                SetState = function(s) state = s; UpdateAppearance(false) end
+            }
+        end
+
+        function ElementMaker:CreateDualStatus(topDefault, bottomDefault)
+            local Container = Instance.new("Frame", ScrollFrame)
+            Container.Size = UDim2.new(1, -20, 0, 55)
+            Container.BackgroundTransparency = 1
+            
+            local TopFrame = Instance.new("Frame", Container)
+            TopFrame.Size = UDim2.new(1, 0, 0, 25)
+            TopFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
+            Instance.new("UICorner", TopFrame).CornerRadius = UDim.new(0, 4)
+            local TopLabel = RegText(Instance.new("TextLabel", TopFrame), 11)
+            TopLabel.Size = UDim2.new(1, 0, 1, 0)
+            TopLabel.BackgroundTransparency = 1
+            TopLabel.Text = topDefault
+            TopLabel.TextColor3 = Color3.fromRGB(120, 120, 120)
+            TopLabel.Font = Enum.Font.GothamBold
+
+            local BotFrame = Instance.new("Frame", Container)
+            BotFrame.Size = UDim2.new(1, 0, 0, 25)
+            BotFrame.Position = UDim2.new(0, 0, 0, 30)
+            BotFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+            Instance.new("UICorner", BotFrame).CornerRadius = UDim.new(0, 4)
+            local BotLabel = RegText(Instance.new("TextLabel", BotFrame), 11)
+            BotLabel.Size = UDim2.new(1, 0, 1, 0)
+            BotLabel.BackgroundTransparency = 1
+            BotLabel.Text = bottomDefault
+            BotLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+            BotLabel.Font = Enum.Font.GothamBold
+            
+            UpdateGlobalOpacity()
+            return {
+                UpdateTop = function(text, color)
+                    TopLabel.Text = text
+                    if color then TopLabel.TextColor3 = color end
+                end,
+                UpdateBottom = function(text, color)
+                    BotLabel.Text = text
+                    if color then BotLabel.TextColor3 = color end
+                end
+            }
+        end
+
+        function ElementMaker:CreateInput(labelTxt, boundsTxt, valRef, min, max, isFloat, tooltipTxt, callback)
+            local Frame = Instance.new("Frame", ScrollFrame)
+            Frame.Size = UDim2.new(1, -20, 0, 45)
+            Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 4)
+
+            local label = RegText(Instance.new("TextLabel", Frame), 11)
+            label.Size = UDim2.new(0, 80, 0, 20); label.Position = UDim2.new(0, 25, 0, 12)
+            label.BackgroundTransparency = 1; label.Text = labelTxt
+            label.TextColor3 = Color3.fromRGB(200, 200, 200); label.Font = Enum.Font.Gotham; label.TextXAlignment = Enum.TextXAlignment.Left
+
+            local info = RegText(Instance.new("TextButton", Frame), 10)
+            info.Size = UDim2.new(0, 14, 0, 14); info.Position = UDim2.new(0, 5, 0, 15)
+            info.BackgroundColor3 = Color3.fromRGB(50, 50, 60); info.Text = "?"
+            info.TextColor3 = Color3.fromRGB(200, 200, 200); info.Font = Enum.Font.GothamBold
+            Instance.new("UICorner", info).CornerRadius = UDim.new(1, 0)
+            AddHoverBg(info, Color3.fromRGB(90, 90, 100), Color3.fromRGB(50, 50, 60))
+            BindTooltip(info, label, tooltipTxt)
+
+            local bounds = RegText(Instance.new("TextLabel", Frame), 10)
+            bounds.Size = UDim2.new(0, 60, 0, 20); bounds.Position = UDim2.new(1, -120, 0, 12)
+            bounds.BackgroundTransparency = 1; bounds.Text = boundsTxt
+            bounds.TextColor3 = Color3.fromRGB(120, 120, 120); bounds.Font = Enum.Font.Gotham; bounds.TextXAlignment = Enum.TextXAlignment.Right
+
+            local box = RegText(Instance.new("TextBox", Frame), 11)
+            box.Size = UDim2.new(0, 45, 0, 22); box.Position = UDim2.new(1, -55, 0, 11)
+            box.BackgroundColor3 = Color3.fromRGB(40, 40, 45); box.TextColor3 = Color3.fromRGB(255, 255, 255)
+            box.Font = Enum.Font.Gotham; box.Text = isFloat and string.format("%.1f", valRef) or tostring(valRef)
+            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+
+            box.FocusLost:Connect(function()
+                local num = tonumber(box.Text)
+                if num then 
+                    num = math.clamp(num, min, max)
+                    box.Text = isFloat and string.format("%.1f", num) or tostring(math.floor(num))
+                    callback(num)
+                else 
+                    box.Text = isFloat and string.format("%.1f", valRef) or tostring(valRef) 
+                end
+            end)
+            UpdateGlobalOpacity()
+        end
+
+        function ElementMaker:CreateStatBox(titleText)
+            local StatBox = Instance.new("Frame", ScrollFrame)
+            StatBox.Size = UDim2.new(1, -20, 0, 80)
+            StatBox.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+            Instance.new("UICorner", StatBox).CornerRadius = UDim.new(0, 4)
+
+            local StatTitle = RegText(Instance.new("TextLabel", StatBox), 12)
+            StatTitle.Size = UDim2.new(1, 0, 0, 30)
+            StatTitle.BackgroundTransparency = 1
+            StatTitle.Text = string.upper(titleText)
+            StatTitle.TextColor3 = Color3.fromRGB(150, 150, 150)
+            StatTitle.Font = Enum.Font.GothamBold
+
+            local StatCount = RegText(Instance.new("TextLabel", StatBox), 32)
+            StatCount.Size = UDim2.new(1, 0, 0, 40)
+            StatCount.Position = UDim2.new(0, 0, 0, 30)
+            StatCount.BackgroundTransparency = 1
+            StatCount.Text = "0"
+            StatCount.TextColor3 = Config.Accent or Color3.fromRGB(250, 100, 180)
+            StatCount.Font = Enum.Font.GothamBlack
+            
+            UpdateGlobalOpacity()
+            return function(newVal) StatCount.Text = tostring(newVal) end
+        end
+
+        return ElementMaker
+    end
+
+    UpdateGlobalOpacity()
+    return Window
+end
+
+return V13Library
