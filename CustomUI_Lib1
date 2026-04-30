@@ -1,7 +1,7 @@
 -- =====================================================================
 -- 🎨 V1 UI ARCHITECTURE LIBRARY
--- Features: CanvasGroup Opacity, Normalized Scaling, Sliding Notifications, 
---           Redesigned Dropdowns, Safe-Exit Confirm, Persistent Tab Nav.
+-- Features: Perfected Opacity, Normalized Scaling, Sliding Notifications, 
+--           Wide Scrollable Dropdowns, Safe-Exit, Persistent Tabs.
 -- =====================================================================
 
 local V1Library = {}
@@ -38,12 +38,48 @@ function V1Library:CreateWindow(Config)
     local UIScaler = Instance.new("UIScale", ScreenGui)
     UIScaler.Scale = Window.Scale
 
+    -- ==========================================
+    -- TOOLTIP ENGINE (Fixed Pos & Frame)
+    -- ==========================================
+    local TooltipGui = Instance.new("Frame", ScreenGui)
+    TooltipGui.Size = UDim2.new(0, 180, 0, 0)
+    TooltipGui.AutomaticSize = Enum.AutomaticSize.Y
+    TooltipGui.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    TooltipGui.ZIndex = 100
+    TooltipGui.Visible = false
+    Instance.new("UICorner", TooltipGui).CornerRadius = UDim.new(0, 4)
+    local TooltipStroke = Instance.new("UIStroke", TooltipGui)
+    TooltipStroke.Color = Color3.fromRGB(100, 100, 100)
+
+    local TooltipText = RegText(Instance.new("TextLabel", TooltipGui), 11)
+    TooltipText.Size = UDim2.new(1, -10, 0, 0); TooltipText.Position = UDim2.new(0, 5, 0, 5)
+    TooltipText.AutomaticSize = Enum.AutomaticSize.Y; TooltipText.BackgroundTransparency = 1
+    TooltipText.TextColor3 = Color3.fromRGB(255, 255, 255); TooltipText.Font = Enum.Font.Gotham; TooltipText.TextWrapped = true; TooltipText.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UIPadding", TooltipGui).PaddingBottom = UDim.new(0, 5)
+
+    local function BindTooltip(button, labelNode, text)
+        if not text or text == "" then return end
+        button.MouseEnter:Connect(function()
+            TooltipText.Text = text
+            -- Fixed position anchored to the element
+            local realY = (button.AbsolutePosition.Y / UIScaler.Scale) + (button.AbsoluteSize.Y / UIScaler.Scale) + 5
+            local realX = (labelNode.AbsolutePosition.X / UIScaler.Scale)
+            TooltipGui.Position = UDim2.new(0, realX, 0, realY)
+            TooltipGui.Visible = true
+        end)
+        button.MouseLeave:Connect(function() TooltipGui.Visible = false end)
+    end
+
     function Window:SetOpacity(val) 
         Window.Opacity = val
         if Window.MainFrame then Window.MainFrame.GroupTransparency = 1 - val end
         for _, group in pairs(Window.FloatingGroups) do
             if group and group.Parent then group.GroupTransparency = 1 - val end
         end
+        -- Manual Opacity for Tooltip Frame
+        TooltipGui.BackgroundTransparency = 1 - val
+        TooltipStroke.Transparency = 1 - val
+        TooltipText.TextTransparency = 1 - val
     end
     
     function Window:SetScale(val) 
@@ -59,37 +95,6 @@ function V1Library:CreateWindow(Config)
     local function AddHoverBg(element, hoverColor, defaultColor)
         element.MouseEnter:Connect(function() TweenService:Create(element, TweenInfo.new(0.15), {BackgroundColor3 = hoverColor, BackgroundTransparency = 0}):Play() end)
         element.MouseLeave:Connect(function() TweenService:Create(element, TweenInfo.new(0.15), {BackgroundColor3 = defaultColor, BackgroundTransparency = (defaultColor == Color3.new() and 1 or 0)}):Play() end)
-    end
-
-    -- ==========================================
-    -- TOOLTIP ENGINE
-    -- ==========================================
-    local TooltipGui = Instance.new("CanvasGroup", ScreenGui)
-    TooltipGui.Size = UDim2.new(0, 180, 0, 0)
-    TooltipGui.AutomaticSize = Enum.AutomaticSize.Y
-    TooltipGui.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-    TooltipGui.ZIndex = 100
-    TooltipGui.Visible = false
-    Instance.new("UICorner", TooltipGui).CornerRadius = UDim.new(0, 4)
-    Instance.new("UIStroke", TooltipGui).Color = Color3.fromRGB(100, 100, 100)
-    table.insert(Window.FloatingGroups, TooltipGui)
-
-    local TooltipText = RegText(Instance.new("TextLabel", TooltipGui), 11)
-    TooltipText.Size = UDim2.new(1, -10, 0, 0); TooltipText.Position = UDim2.new(0, 5, 0, 5)
-    TooltipText.AutomaticSize = Enum.AutomaticSize.Y; TooltipText.BackgroundTransparency = 1
-    TooltipText.TextColor3 = Color3.fromRGB(255, 255, 255); TooltipText.Font = Enum.Font.Gotham; TooltipText.TextWrapped = true; TooltipText.TextXAlignment = Enum.TextXAlignment.Left
-    Instance.new("UIPadding", TooltipGui).PaddingBottom = UDim.new(0, 5)
-
-    local function BindTooltip(button, labelNode, text)
-        if not text or text == "" then return end
-        button.MouseEnter:Connect(function()
-            TooltipText.Text = text
-            local realY = (button.AbsolutePosition.Y / UIScaler.Scale) + (button.AbsoluteSize.Y / UIScaler.Scale) + 2
-            local realX = (labelNode.AbsolutePosition.X / UIScaler.Scale)
-            TooltipGui.Position = UDim2.new(0, realX, 0, realY)
-            TooltipGui.Visible = true
-        end)
-        button.MouseLeave:Connect(function() TooltipGui.Visible = false end)
     end
 
     -- ==========================================
@@ -116,6 +121,7 @@ function V1Library:CreateWindow(Config)
         
         local AccentBar = Instance.new("Frame", VisualCard)
         AccentBar.Size = UDim2.new(0, 4, 1, 0); AccentBar.BackgroundColor3 = Window.Accent; AccentBar.BorderSizePixel = 0
+        Instance.new("UICorner", AccentBar).CornerRadius = UDim.new(0, 6) -- Matches card radius
 
         local NTitle = RegText(Instance.new("TextLabel", VisualCard), 12)
         NTitle.Size = UDim2.new(1, -20, 0, 20); NTitle.Position = UDim2.new(0, 15, 0, 5); NTitle.BackgroundTransparency = 1
@@ -134,7 +140,7 @@ function V1Library:CreateWindow(Config)
     end
 
     -- ==========================================
-    -- MAIN WINDOW ARCHITECTURE 
+    -- MAIN WINDOW ARCHITECTURE (CanvasGroup)
     -- ==========================================
     local MainFrame = Instance.new("CanvasGroup", ScreenGui)
     MainFrame.Size = UDim2.new(0, 240, 0, 330)
@@ -262,7 +268,7 @@ function V1Library:CreateWindow(Config)
     end)
 
     -- ==========================================
-    -- DROPDOWN ENGINE (Screen-Wide Blocker)
+    -- DROPDOWN ENGINE (Wide Scrollable + Blocker)
     -- ==========================================
     local DropdownBlocker = Instance.new("TextButton", ScreenGui)
     DropdownBlocker.Size = UDim2.new(1, 0, 1, 0); DropdownBlocker.BackgroundTransparency = 1; DropdownBlocker.Text = ""; DropdownBlocker.ZIndex = 998; DropdownBlocker.Visible = false
@@ -273,12 +279,14 @@ function V1Library:CreateWindow(Config)
     Instance.new("UIStroke", DropdownGui).Color = Color3.fromRGB(60, 60, 65)
     table.insert(Window.FloatingGroups, DropdownGui)
 
-    local DropdownLayout = Instance.new("UIListLayout", DropdownGui)
+    local DropdownScroll = Instance.new("ScrollingFrame", DropdownGui)
+    DropdownScroll.Size = UDim2.new(1, 0, 1, 0); DropdownScroll.BackgroundTransparency = 1; DropdownScroll.ScrollBarThickness = 2
+    local DropdownLayout = Instance.new("UIListLayout", DropdownScroll)
     DropdownLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
     DropdownBlocker.MouseButton1Click:Connect(function()
         DropdownBlocker.Visible = false; DropdownGui.Visible = false
-        for _, child in pairs(DropdownGui:GetChildren()) do
+        for _, child in pairs(DropdownScroll:GetChildren()) do
             if child:IsA("TextButton") then child:Destroy() end
         end
     end)
@@ -418,15 +426,17 @@ function V1Library:CreateWindow(Config)
             Instance.new("UICorner", DropBtn).CornerRadius = UDim.new(0, 4)
 
             DropBtn.MouseButton1Click:Connect(function()
-                DropdownGui:ClearAllChildren(); Instance.new("UIListLayout", DropdownGui).SortOrder = Enum.SortOrder.LayoutOrder
+                DropdownScroll:ClearAllChildren(); Instance.new("UIListLayout", DropdownScroll).SortOrder = Enum.SortOrder.LayoutOrder
                 
-                local btnPos = DropBtn.AbsolutePosition / Window.Scale
-                local btnSize = DropBtn.AbsoluteSize / Window.Scale
+                -- Wide dropdown aligned to the main row frame
+                local btnPos = Frame.AbsolutePosition / Window.Scale
+                local btnSize = Frame.AbsoluteSize / Window.Scale
                 DropdownGui.Position = UDim2.new(0, btnPos.X, 0, btnPos.Y + btnSize.Y + 2)
-                DropdownGui.Size = UDim2.new(0, btnSize.X, 0, math.clamp(#options * 25, 25, 150))
+                DropdownGui.Size = UDim2.new(0, btnSize.X, 0, math.clamp(#options * 25, 25, 125))
+                DropdownScroll.CanvasSize = UDim2.new(0, 0, 0, #options * 25)
                 
                 for _, opt in ipairs(options) do
-                    local OptBtn = RegText(Instance.new("TextButton", DropdownGui), 10)
+                    local OptBtn = RegText(Instance.new("TextButton", DropdownScroll), 11)
                     OptBtn.Size = UDim2.new(1, 0, 0, 25); OptBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 40); OptBtn.TextColor3 = Color3.fromRGB(200, 200, 200); OptBtn.Font = Enum.Font.Gotham; OptBtn.Text = opt
                     
                     local isOptSelected = false
